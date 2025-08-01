@@ -1,0 +1,16 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="break">resources/icons/break.ico</file>
+        <file alias="tomato">resources/icons/icon.ico</file>
+        <file alias="long_break">resources/icons/long_break.ico</file>
+        <file alias="pause">resources/icons/pause.ico</file>
+        <file alias="work">resources/icons/work.ico</file>
+    </qresource>
+    <qresource prefix="/sounds">
+        <file alias="Xylo.wav">resources/sounds/Xylo.wav</file>
+        <file alias="Calm.wav">resources/sounds/Calm.wav</file>
+        <file alias="Simple.wav">resources/sounds/Simple.wav</file>
+        <file alias="Ting.wav">resources/sounds/Ting.wav</file>
+        <file alias="Tune.wav">resources/sounds/Tune.wav</file>
+    </qresource>
+</RCC>
