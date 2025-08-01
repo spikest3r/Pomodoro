@@ -5,6 +5,7 @@
 #include <QSoundEffect>
 #include <QAbstractItemView>
 #include <QPushButton>
+#include <QSettings>
 
 settings::settings(QWidget *parent,
             int *workTime,
@@ -78,6 +79,12 @@ settings::settings(QWidget *parent,
         *shortBreakTime = userBreak[0]->value() * 3600 + userBreak[1]->value() * 60 + userBreak[2]->value();
         *longBreakTime = userLongBreak[0]->value() * 3600 + userLongBreak[1]->value() * 60 + userLongBreak[2]->value();
         *selectedSound = sound->currentIndex();
+
+        QSettings settings("spikest3r","PomodoroTimerApp");
+        settings.setValue("workTime",*workTime);
+        settings.setValue("shortBreakTime",*shortBreakTime);
+        settings.setValue("longBreakTime",*longBreakTime);
+        settings.setValue("selectedSound",*selectedSound);
     });
 
     QAbstractItemView *view = sound->view();
