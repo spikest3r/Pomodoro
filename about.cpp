@@ -2,13 +2,13 @@
 #include <QLabel>
 
 about::about(QWidget *parent) : QDialog(parent) {
-    setFixedSize(150,170);
+    setFixedSize(170,170);
     setWindowIcon(QIcon(":/icons/tomato"));
 
-    QLabel *app = new QLabel("Pomodoro timer v1.0",this);
+    QLabel *app = new QLabel("Pomodoro timer v1.1",this);
     QLabel *author = new QLabel("Made by spikest3r",this);
     QLabel *repo = new QLabel("Open source project<br><a href=\"https://github.com/spikest3r/Pomodoro\">GitHub</a>",this);
-    QLabel *website = new QLabel("<a href=\"https://nulldog.xyz\">https://nulldog.xyz</a>",this);
+    QLabel *website = new QLabel("<a href=\"https://olehsheremeta.com\">https://olehsheremeta.com</a>",this);
 
     app->setGeometry(10,10,200,40);
     author->setGeometry(10,30,200,40);

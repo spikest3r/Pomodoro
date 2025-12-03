@@ -54,3 +54,5 @@ compile_commands.json
 build/
 
 *_qmlcache.qrc
+
+*.iss

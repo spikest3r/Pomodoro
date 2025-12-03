@@ -8,12 +8,13 @@
 #include <QTimer>
 #include <QApplication>
 #include <QTimeEdit>
+#include <QMessageBox>
 
 Widget::Widget(QWidget *parent, QApplication *a)
     : QWidget(parent)
 {
     setWindowTitle("Pomodoro");
-    setFixedSize(220,250);
+    setFixedSize(220,270);
     setWindowIcon(QIcon(":/icons/tomato"));
     timer = new QTimer(this); // create timer
 
@@ -58,18 +59,31 @@ Widget::Widget(QWidget *parent, QApplication *a)
     currentCycle->setAlignment(Qt::AlignCenter);
 
     startButton = new QPushButton("Start work", this); // button to start/pause/resume pomodoro
-    startButton->setGeometry(10,110,200,50);
+    startButton->setGeometry(10,110,100,50);
 
     stopButton = new QPushButton("Stop",this); // button to fully stop and reset pomodoro
-    stopButton->setGeometry(10,170,200,30);
+    stopButton->setGeometry(110,110,100,50);
     stopButton->setEnabled(false);
 
     settingsButton = new QPushButton("Settings",this);
-    settingsButton->setGeometry(10,210,200,30);
+    settingsButton->setGeometry(10,230,200,30);
+
+    sessionStats = new QPushButton("Session stats", this);
+    sessionStats->setGeometry(10, 190, 200,30);
+    sessionStats->setEnabled(false);
+
+    skipPhase = new QPushButton("Skip", this);
+    skipPhase->setGeometry(10, 160, 200,30);
+    skipPhase->setEnabled(false);
 
     QObject::connect(startButton,&QPushButton::pressed,this,[this]{
         if(!isTimerRunning) {
             isTimerRunning = true;
+            firstBoot = false; // for session stats
+            totalWorkTimeSeconds = 0;
+            totalBreakTimeSeconds = 0;
+            totalBreaks = 0;
+
             timer->start(1000); // fire timer every 1 second
             currentTimerValue = workTime;
             startButton->setText("Pause");
@@ -78,16 +92,19 @@ Widget::Widget(QWidget *parent, QApplication *a)
             stopButton->setEnabled(true);
             stop->setEnabled(true);
             settingsButton->setEnabled(false);
+            skipPhase->setEnabled(true);
         } else {
             isPaused = !isPaused;
             if(isPaused) {
                 startButton->setText("Resume");
                 toggle->setText("Resume");
                 timer->stop();
+                skipPhase->setEnabled(false);
             } else {
                 startButton->setText("Pause");
                 toggle->setText("Pause");
                 timer->start(1000); // fire timer every 1 second
+                skipPhase->setEnabled(true);
             }
         }
         updateWindowState();
@@ -96,29 +113,12 @@ Widget::Widget(QWidget *parent, QApplication *a)
     QObject::connect(toggle, &QAction::triggered, startButton, &QPushButton::click);
 
     QObject::connect(stopButton,&QPushButton::pressed,this,[this] {
-        if(isTimerRunning) {
-            isTimerRunning = false;
-            timer->stop();
-            resetFlags();
-            startButton->setText("Start work");
-            toggle->setText("Start work");
-            stopButton->setEnabled(false);
-            stop->setEnabled(false);
-            settingsButton->setEnabled(true);
-            updateWindowState();
-            // repaint button
-            stopButton->setAttribute(Qt::WA_UnderMouse, false);
-            stopButton->clearFocus();
-            stopButton->update();
-
-            currentTimerValue = workTime;
-            updateTimerText();
-        }
+        stopTimer();
     });
     QObject::connect(stop, &QAction::triggered, stopButton, &QPushButton::click);
 
     QObject::connect(settingsButton, &QPushButton::pressed, this, [this]{
-        settings *s = new settings(nullptr,&workTime,&shortBreakTime,&longBreakTime, &selectedSound, &sounds);
+        settings *s = new settings(nullptr,&workTime,&shortBreakTime,&longBreakTime, &selectedSound, &cyclesBeforeLongBreak, &totalCycles, &sounds);
 
         s->exec();
 
@@ -129,26 +129,30 @@ Widget::Widget(QWidget *parent, QApplication *a)
         updateTimerText();
     });
 
+    QObject::connect(sessionStats, &QPushButton::pressed, this, [this]{
+        float convertedWorkTime = totalWorkTimeSeconds >= 60 ? (float)(totalWorkTimeSeconds) / 60.0f : totalWorkTimeSeconds;
+        float convertedBreakTime = totalBreakTimeSeconds >= 60 ? (float)(totalBreakTimeSeconds) / 60.0f : totalBreakTimeSeconds;
+
+        bool workInSeconds = totalWorkTimeSeconds < 60;
+        bool breakInSeconds = totalBreakTimeSeconds < 60;
+
+        QMessageBox::information(this, "Session stats",
+                                 QString("Total work time: %1 %2\nTotal break time: %3 %4\nBreaks made: %5 times")
+                                     .arg(convertedWorkTime)
+                                     .arg(workInSeconds ? "seconds" : "minutes")
+                                     .arg(convertedBreakTime)
+                                     .arg(breakInSeconds ? "seconds" : "minutes")
+                                     .arg(totalBreaks));
+    });
+
+    QObject::connect(skipPhase, &QPushButton::pressed, this, [this]{
+        currentTimerValue = 0;
+        timerTick(); // timeout timer for seamless skip
+    });
+
     // init timer
     QObject::connect(timer,&QTimer::timeout,this,[this]{
-        if(currentTimerValue > 0) {
-            currentTimerValue--;
-            updateTimerText();
-        } else {
-            // update flags
-            isBreak = !isBreak;
-            isLongBreak = currentPomodoroCycle % cyclesBeforeLongBreak == 0;
-            if(!isBreak) currentPomodoroCycle++;
-            // set timer time
-            if(!isBreak) currentTimerValue = workTime;
-            else {
-                if(isLongBreak) currentTimerValue = longBreakTime;
-                else currentTimerValue = shortBreakTime;
-            }
-            updateWindowState();
-            updateTimerText();
-            playNotification();
-        }
+        timerTick();
     });
 }
 
@@ -180,9 +184,12 @@ void Widget::updateWindowState() {
     currentCycle->setText(QString("Cycle %1").arg(currentPomodoroCycle));
     currentState->setText(getStateString());
 
-
     if(!isTimerRunning) {
         trayIcon->setIcon(QIcon(":/icons/tomato"));
+        if(showEndNotification) {
+            showEndNotification = false;
+            trayIcon->showMessage(QString("Pomodoro"),Phrases::GetRandomFinishQuote());
+        }
         return;
     }
     if(isPaused) {
@@ -238,6 +245,59 @@ void Widget::applyLoadedValues() {
     // refresh ui with new data
     currentTimerValue = workTime;
     updateTimerText();
+}
+
+void Widget::stopTimer() {
+    if(isTimerRunning) {
+        isTimerRunning = false;
+        timer->stop();
+        resetFlags();
+        startButton->setText("Start work");
+        toggle->setText("Start work");
+        stopButton->setEnabled(false);
+        stop->setEnabled(false);
+        settingsButton->setEnabled(true);
+        updateWindowState();
+        // repaint button
+        stopButton->setAttribute(Qt::WA_UnderMouse, false);
+        stopButton->clearFocus();
+        stopButton->update();
+        skipPhase->setEnabled(false);
+        sessionStats->setEnabled(!isTimerRunning && !firstBoot);
+
+        currentTimerValue = workTime;
+        updateTimerText();
+    }
+}
+
+void Widget::timerTick() {
+    if(currentTimerValue > 0) {
+        currentTimerValue--;
+        if(isBreak) totalBreakTimeSeconds++;
+        else totalWorkTimeSeconds++;
+        updateTimerText();
+    } else {
+        // update flags
+        isBreak = !isBreak;
+        isLongBreak = currentPomodoroCycle % (cyclesBeforeLongBreak) == 0;
+        if(!isBreak) currentPomodoroCycle++;
+        if(currentPomodoroCycle >= totalCycles && (isBreak)) {
+            showEndNotification = true;
+            stopTimer();
+            playNotification();
+            return;
+        }
+        // set timer time
+        if(!isBreak) currentTimerValue = workTime;
+        else {
+            if(isLongBreak) currentTimerValue = longBreakTime;
+            else currentTimerValue = shortBreakTime;
+            totalBreaks++;
+        }
+        updateWindowState();
+        updateTimerText();
+        playNotification();
+    }
 }
 
 Widget::~Widget() {

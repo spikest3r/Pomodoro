@@ -14,6 +14,8 @@ int main(int argc, char *argv[])
     w->shortBreakTime = settings.value("shortBreakTime",5*60).toInt();
     w->longBreakTime = settings.value("longBreakTime",15*60).toInt();
     w->selectedSound = settings.value("selectedSound",1).toInt();
+    w->cyclesBeforeLongBreak = settings.value("cyclesPerSet",4).toInt();
+    w->totalCycles = settings.value("totalCycles",8).toInt();
     w->applyLoadedValues();
 
     w->show();

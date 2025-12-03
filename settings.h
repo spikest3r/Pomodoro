@@ -16,6 +16,8 @@ public:
              int *shortBreakTime = nullptr,
              int *longBreakTime = nullptr,
              int *selectedSound = nullptr,
+             int *cyclesBeforeLongBreak = nullptr,
+             int *totalCycles = nullptr,
              const QStringList *sounds = nullptr);
     ~settings();
 private:
