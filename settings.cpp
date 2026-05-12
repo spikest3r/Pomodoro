@@ -7,6 +7,8 @@
 #include <QPushButton>
 #include <QSettings>
 
+#include "telemetry.h"
+
 settings::settings(QWidget *parent,
             int *workTime,
             int *shortBreakTime,
@@ -118,6 +120,7 @@ settings::settings(QWidget *parent,
     });
 
     connect(btnAbout, &QPushButton::pressed, this, []{
+        SendAnalyticsPing("about_opened", "false");
         about *dialogAbout = new about();
         dialogAbout->exec();
         delete dialogAbout;

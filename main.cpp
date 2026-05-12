@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QSettings>
 
+#pragma comment(lib, "Ole32.lib")
+
 int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);

@@ -10,6 +10,14 @@
 #include <QTimeEdit>
 #include <QMessageBox>
 
+#include <QGuiApplication>
+#include <QWindow>
+
+#include <windows.h>
+#include <shobjidl.h>
+
+#include "telemetry.h"
+
 Widget::Widget(QWidget *parent, QApplication *a)
     : QWidget(parent)
 {
@@ -33,7 +41,22 @@ Widget::Widget(QWidget *parent, QApplication *a)
     trayIcon->setToolTip("Pomodoro");
     trayIcon->show();
 
-    QObject::connect(quit, &QAction::triggered, a, &QApplication::quit);
+    // initialize taskbar inteface for progress bar on icon
+    HRESULT hr = CoCreateInstance(
+        CLSID_TaskbarList,
+        nullptr,
+        CLSCTX_INPROC_SERVER,
+        IID_PPV_ARGS(&taskbar)
+        );
+
+    if (SUCCEEDED(hr))
+    {
+        taskbar->HrInit();
+    }
+
+    hwnd = (HWND)window()->winId();
+
+    QObject::connect(quit, &QAction::triggered, this, &Widget::trayIconExit);
 
     QObject::connect(trayIcon,&QSystemTrayIcon::activated, this,[this](QSystemTrayIcon::ActivationReason activationReason) {
         if(activationReason == QSystemTrayIcon::Trigger) {
@@ -93,6 +116,8 @@ Widget::Widget(QWidget *parent, QApplication *a)
             stop->setEnabled(true);
             settingsButton->setEnabled(false);
             skipPhase->setEnabled(true);
+            taskbar->SetProgressState(hwnd, TBPF_NORMAL);
+            SendAnalyticsPing("timer_started", "false");
         } else {
             isPaused = !isPaused;
             if(isPaused) {
@@ -100,11 +125,15 @@ Widget::Widget(QWidget *parent, QApplication *a)
                 toggle->setText("Resume");
                 timer->stop();
                 skipPhase->setEnabled(false);
+                taskbar->SetProgressState(hwnd, TBPF_PAUSED);
+                SendAnalyticsPing("timer_manual_pause", "false");
             } else {
                 startButton->setText("Pause");
                 toggle->setText("Pause");
                 timer->start(1000); // fire timer every 1 second
                 skipPhase->setEnabled(true);
+                taskbar->SetProgressState(hwnd, TBPF_NORMAL);
+                SendAnalyticsPing("timer_manual_resume", "false");
             }
         }
         updateWindowState();
@@ -113,11 +142,14 @@ Widget::Widget(QWidget *parent, QApplication *a)
     QObject::connect(toggle, &QAction::triggered, startButton, &QPushButton::click);
 
     QObject::connect(stopButton,&QPushButton::pressed,this,[this] {
+        SendAnalyticsPing("timer_manual_stop", "false");
         stopTimer();
     });
     QObject::connect(stop, &QAction::triggered, stopButton, &QPushButton::click);
 
     QObject::connect(settingsButton, &QPushButton::pressed, this, [this]{
+        SendAnalyticsPing("settings_opened", "false");
+
         settings *s = new settings(nullptr,&workTime,&shortBreakTime,&longBreakTime, &selectedSound, &cyclesBeforeLongBreak, &totalCycles, &sounds);
 
         s->exec();
@@ -130,6 +162,8 @@ Widget::Widget(QWidget *parent, QApplication *a)
     });
 
     QObject::connect(sessionStats, &QPushButton::pressed, this, [this]{
+        SendAnalyticsPing("stats_opened", "false");
+
         float convertedWorkTime = totalWorkTimeSeconds >= 60 ? (float)(totalWorkTimeSeconds) / 60.0f : totalWorkTimeSeconds;
         float convertedBreakTime = totalBreakTimeSeconds >= 60 ? (float)(totalBreakTimeSeconds) / 60.0f : totalBreakTimeSeconds;
 
@@ -146,6 +180,7 @@ Widget::Widget(QWidget *parent, QApplication *a)
     });
 
     QObject::connect(skipPhase, &QPushButton::pressed, this, [this]{
+        SendAnalyticsPing("phase_skipped", "false");
         currentTimerValue = 0;
         timerTick(); // timeout timer for seamless skip
     });
@@ -154,12 +189,28 @@ Widget::Widget(QWidget *parent, QApplication *a)
     QObject::connect(timer,&QTimer::timeout,this,[this]{
         timerTick();
     });
+
+    SendAnalyticsPing("app_opened", "false");
+}
+
+void Widget::trayIconExit() {
+    aboutToQuit = true;
+    QApplication::quit();
 }
 
 // override close and hide window instead of quitting
 void Widget::closeEvent(QCloseEvent *event) {
-    event->ignore();
-    hide();
+    if(event->type() == QEvent::Close && !aboutToQuit) {
+        event->ignore();
+        hide();
+        trayIcon->showMessage(QString("Pomodoro"),"The application is running in background!");
+    } else if (aboutToQuit) {
+        if (taskbar)
+        {
+            taskbar->Release();
+        }
+        SendAnalyticsPing("app_closed", "false");
+    }
 }
 
 void Widget::updateTimerText() {
@@ -267,6 +318,8 @@ void Widget::stopTimer() {
 
         currentTimerValue = workTime;
         updateTimerText();
+
+        taskbar->SetProgressState(hwnd, TBPF_NOPROGRESS);
     }
 }
 
@@ -275,7 +328,21 @@ void Widget::timerTick() {
         currentTimerValue--;
         if(isBreak) totalBreakTimeSeconds++;
         else totalWorkTimeSeconds++;
+
         updateTimerText();
+
+        int totalTime = 0;
+        if(!isBreak) totalTime = workTime;
+        else {
+            if(!isLongBreak) totalTime = shortBreakTime;
+            else totalTime = longBreakTime;
+        }
+
+        taskbar->SetProgressValue(
+            hwnd,
+            totalTime - currentTimerValue,
+            totalTime
+        );
     } else {
         // update flags
         isBreak = !isBreak;
@@ -285,6 +352,7 @@ void Widget::timerTick() {
             showEndNotification = true;
             stopTimer();
             playNotification();
+            SendAnalyticsPing("timer_complete", "false");
             return;
         }
         // set timer time
@@ -297,6 +365,7 @@ void Widget::timerTick() {
         updateWindowState();
         updateTimerText();
         playNotification();
+        SendAnalyticsPing("timer_phase_complete", "false");
     }
 }
 

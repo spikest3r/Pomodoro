@@ -13,12 +13,14 @@ SOURCES += \
     main.cpp \
     phrases.cpp \
     settings.cpp \
+    telemetry.cpp \
     widget.cpp
 
 HEADERS += \
     about.h \
     phrases.h \
     settings.h \
+    telemetry.h \
     widget.h
 
 # Default rules for deployment.
@@ -33,3 +35,5 @@ RC_FILE = resources.rc
 
 DISTFILES += \
     resources.rc
+
+LIBS += -lole32 -lwininet

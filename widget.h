@@ -8,6 +8,8 @@
 #include <QPushButton>
 #include <QSoundEffect>
 #include <QSpinBox>
+#include <windows.h>
+#include <shobjidl.h>
 
 class Widget : public QWidget
 {
@@ -40,6 +42,9 @@ private:
     QAction *stop;
     QSoundEffect notificationSFX;
 
+    HWND hwnd;
+    ITaskbarList3* taskbar = nullptr;
+
     // timing related variables
     bool isTimerRunning = false; // flag, is pomodoro is in progress
     bool isPaused = false; // flag, is pomodoro in progress but paused
@@ -64,6 +69,8 @@ private:
     bool showEndNotification = false;
 
     bool firstBoot = true;
+    bool aboutToQuit = false;
+    void trayIconExit();
 
     // trackable statistics
     int totalWorkTimeSeconds = 0;
