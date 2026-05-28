@@ -13,9 +13,6 @@
 #include <QGuiApplication>
 #include <QWindow>
 
-#include <windows.h>
-#include <shobjidl.h>
-
 #include "telemetry.h"
 
 Widget::Widget(QWidget *parent, QApplication *a)
@@ -31,9 +28,13 @@ Widget::Widget(QWidget *parent, QApplication *a)
     QMenu *trayMenu = new QMenu;
     toggle = new QAction("Start work"); // start/pause/resume
     stop = new QAction("Stop");
+    skip = new QAction("Skip");
+    skip->setEnabled(false);
+    stop->setEnabled(false);
     QAction *quit = new QAction("Exit");
     trayMenu->addAction(toggle);
     trayMenu->addAction(stop);
+    trayMenu->addAction(skip);
     trayMenu->addSeparator();
     trayMenu->addAction(quit);
     trayIcon->setContextMenu(trayMenu);
@@ -41,6 +42,7 @@ Widget::Widget(QWidget *parent, QApplication *a)
     trayIcon->setToolTip("Pomodoro");
     trayIcon->show();
 
+    #ifdef Q_OS_WIN
     // initialize taskbar inteface for progress bar on icon
     HRESULT hr = CoCreateInstance(
         CLSID_TaskbarList,
@@ -55,6 +57,7 @@ Widget::Widget(QWidget *parent, QApplication *a)
     }
 
     hwnd = (HWND)window()->winId();
+    #endif
 
     QObject::connect(quit, &QAction::triggered, this, &Widget::trayIconExit);
 
@@ -116,7 +119,13 @@ Widget::Widget(QWidget *parent, QApplication *a)
             stop->setEnabled(true);
             settingsButton->setEnabled(false);
             skipPhase->setEnabled(true);
+            sessionStats->setEnabled(false);
+            skip->setEnabled(true);
+
+            #ifdef Q_OS_WIN
             taskbar->SetProgressState(hwnd, TBPF_NORMAL);
+            #endif
+
             SendAnalyticsPing("timer_started", "false");
         } else {
             isPaused = !isPaused;
@@ -125,14 +134,22 @@ Widget::Widget(QWidget *parent, QApplication *a)
                 toggle->setText("Resume");
                 timer->stop();
                 skipPhase->setEnabled(false);
+
+                #ifdef Q_OS_WIN
                 taskbar->SetProgressState(hwnd, TBPF_PAUSED);
+                #endif
+
                 SendAnalyticsPing("timer_manual_pause", "false");
             } else {
                 startButton->setText("Pause");
                 toggle->setText("Pause");
                 timer->start(1000); // fire timer every 1 second
                 skipPhase->setEnabled(true);
+
+                #ifdef Q_OS_WIN
                 taskbar->SetProgressState(hwnd, TBPF_NORMAL);
+                #endif
+
                 SendAnalyticsPing("timer_manual_resume", "false");
             }
         }
@@ -185,6 +202,8 @@ Widget::Widget(QWidget *parent, QApplication *a)
         timerTick(); // timeout timer for seamless skip
     });
 
+    QObject::connect(skip, &QAction::triggered, skipPhase, &QPushButton::click);
+
     // init timer
     QObject::connect(timer,&QTimer::timeout,this,[this]{
         timerTick();
@@ -205,10 +224,12 @@ void Widget::closeEvent(QCloseEvent *event) {
         hide();
         trayIcon->showMessage(QString("Pomodoro"),"The application is running in background!");
     } else if (aboutToQuit) {
+        #ifdef Q_OS_WIN
         if (taskbar)
         {
             taskbar->Release();
         }
+        #endif
         SendAnalyticsPing("app_closed", "false");
     }
 }
@@ -224,11 +245,14 @@ void Widget::updateTimerText() {
         .arg(seconds,2,10,QChar('0'));
 
     currentTimer->setText(timeStr);
+
+    #ifdef Q_OS_WIN
     if(!isTimerRunning) {
         trayIcon->setToolTip("Pomodoro");
     } else {
         trayIcon->setToolTip(getStateString() +": " + timeStr);
     }
+    #endif
 }
 
 void Widget::updateWindowState() {
@@ -315,11 +339,14 @@ void Widget::stopTimer() {
         stopButton->update();
         skipPhase->setEnabled(false);
         sessionStats->setEnabled(!isTimerRunning && !firstBoot);
+        skip->setEnabled(false);
 
         currentTimerValue = workTime;
         updateTimerText();
 
+        #ifdef Q_OS_WIN
         taskbar->SetProgressState(hwnd, TBPF_NOPROGRESS);
+        #endif
     }
 }
 
@@ -338,11 +365,13 @@ void Widget::timerTick() {
             else totalTime = longBreakTime;
         }
 
+        #ifdef Q_OS_WIN
         taskbar->SetProgressValue(
             hwnd,
             totalTime - currentTimerValue,
             totalTime
         );
+        #endif
     } else {
         // update flags
         isBreak = !isBreak;

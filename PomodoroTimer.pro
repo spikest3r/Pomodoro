@@ -36,4 +36,6 @@ RC_FILE = resources.rc
 DISTFILES += \
     resources.rc
 
-LIBS += -lole32 -lwininet
+win32 {
+    LIBS += -lole32 -lwininet
+}

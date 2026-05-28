@@ -54,3 +54,6 @@ compile_commands.json
 build/
 
 *_qmlcache.qrc
+
+# Compiled Linux binaries
+PomodoroTimer

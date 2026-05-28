@@ -8,8 +8,12 @@
 #include <QPushButton>
 #include <QSoundEffect>
 #include <QSpinBox>
+#include <QtGlobal>
+
+#ifdef Q_OS_WIN
 #include <windows.h>
 #include <shobjidl.h>
+#endif
 
 class Widget : public QWidget
 {
@@ -40,10 +44,13 @@ private:
     QPushButton *skipPhase;
     QAction *toggle;
     QAction *stop;
+    QAction *skip;
     QSoundEffect notificationSFX;
 
+    #ifdef Q_OS_WIN
     HWND hwnd;
     ITaskbarList3* taskbar = nullptr;
+    #endif
 
     // timing related variables
     bool isTimerRunning = false; // flag, is pomodoro is in progress

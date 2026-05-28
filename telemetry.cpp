@@ -2,80 +2,43 @@
 // olehsheremeta.com 2026
 // Sends ping with name of the entry to track count of events
 
-#include <windows.h>
-#include <wininet.h>
-#include <string>
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QUrl>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QDebug>
+#include <QString>
 
-#pragma comment(lib, "wininet.lib")
-
-void SendAnalyticsPing(std::string data, std::string notify)
+void SendAnalyticsPing(QString data, QString notify)
 {
-    std::string host = "analytics.olehsheremeta.com";
-    std::string path = "/";
+    QUrl url("https://analytics.olehsheremeta.com/");
 
-    std::string json = "{\"name\":\"pomodoro_v1.2_" + data + "\", \"notify\":" + notify +"}";
+    QJsonObject jsonObject;
+    jsonObject["name"] = "pomodoro_v1.3_" + data;
+    jsonObject["notify"] = (notify == "true");
+    
+    QJsonDocument jsonDoc(jsonObject);
+    QByteArray jsonData = jsonDoc.toJson(QJsonDocument::Compact);
 
-    HINTERNET hInternet = InternetOpenA("AnalyticsTracker_v1", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
-    if (!hInternet) return;
+    QNetworkAccessManager *manager = new QNetworkAccessManager();
 
-    HINTERNET hConnect = InternetConnectA(
-        hInternet,
-        host.c_str(),
-        INTERNET_DEFAULT_HTTPS_PORT,
-        NULL,
-        NULL,
-        INTERNET_SERVICE_HTTP,
-        0,
-        0
-        );
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setRawHeader("Origin", "https://olehsheremeta.com");
 
-    if (!hConnect) {
-        InternetCloseHandle(hInternet);
-        return;
-    }
+    QNetworkReply *reply = manager->post(request, jsonData);
 
-    HINTERNET hRequest = HttpOpenRequestA(
-        hConnect,
-        "POST",
-        path.c_str(),
-        NULL,
-        NULL,
-        NULL,
-        INTERNET_FLAG_SECURE | INTERNET_FLAG_RELOAD,
-        0
-        );
-
-    if (!hRequest) {
-        InternetCloseHandle(hConnect);
-        InternetCloseHandle(hInternet);
-        return;
-    }
-
-    const char* headers = "Content-Type: application/json\r\nOrigin: https://olehsheremeta.com\r\n";
-
-    BOOL result = HttpSendRequestA(
-        hRequest,
-        headers,
-        strlen(headers),
-        (LPVOID)json.c_str(),
-        json.length()
-        );
-
-    DWORD statusCode = 0;
-    DWORD statusCodeSize = sizeof(statusCode);
-    if (result) {
-        if (HttpQueryInfoA(hRequest, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &statusCode, &statusCodeSize, NULL)) {
-            char buf[64];
-            sprintf_s(buf, "Received HTTP status code: %lu\n", statusCode);
-            OutputDebugStringA(buf);
+    QObject::connect(reply, &QNetworkReply::finished, [reply, manager]() {
+        if (reply->error() == QNetworkReply::NoError) {
+            int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            qDebug() << "Received HTTP status code:" << statusCode;
         } else {
-            OutputDebugStringA("Failed to query HTTP status code.\n");
+            qDebug() << "HttpSendRequestA failed.";
         }
-    } else {
-        OutputDebugStringA("HttpSendRequestA failed.\n");
-    }
 
-    InternetCloseHandle(hRequest);
-    InternetCloseHandle(hConnect);
-    InternetCloseHandle(hInternet);
+        reply->deleteLater();
+        manager->deleteLater();
+    });
 }
