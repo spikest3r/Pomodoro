@@ -1,6 +1,9 @@
 # Pomodoro
 Simple Pomodoro timer made with Qt 6 on C++
 
+[![Download Pomodoro](https://img.shields.io/sourceforge/dt/pomodoro.svg)](https://sourceforge.net/projects/pomodoro/files/latest/download)
+
+[![Download Pomodoro](https://img.shields.io/sourceforge/dw/pomodoro.svg)](https://sourceforge.net/projects/pomodoro/files/latest/download)
 ## Features
 - Sound notification
 - Customizable timing and sessions (more in v1.1) 
