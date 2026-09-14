@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QTimeEdit>
 #include <QMessageBox>
+#include <QSettings>
 
 #include <QGuiApplication>
 #include <QWindow>
@@ -208,6 +209,46 @@ Widget::Widget(QWidget *parent, QApplication *a)
     QObject::connect(timer,&QTimer::timeout,this,[this]{
         timerTick();
     });
+
+    QSettings st("spikest3r", "PomodoroTimerApp");
+    // Show telemetry notice on first launch.
+    if (!st.contains("telemetryOptOut")) {
+        QMessageBox telemetryDialog;
+
+        telemetryDialog.setWindowTitle("Anonymous Telemetry");
+        telemetryDialog.setIcon(QMessageBox::Information);
+
+        telemetryDialog.setText(
+            "<b>Help improve Pomodoro Timer</b>"
+            );
+
+        telemetryDialog.setInformativeText(
+            "Pomodoro Timer can send anonymous usage statistics "
+            "to help improve the software.<br><br>"
+            "No personal information is collected. "
+            "You can change this choice at any time in Settings."
+            );
+
+        QPushButton *allowButton =
+            telemetryDialog.addButton(
+                "Allow telemetry",
+                QMessageBox::AcceptRole
+                );
+
+        QPushButton *disableButton =
+            telemetryDialog.addButton(
+                "Disable telemetry",
+                QMessageBox::RejectRole
+                );
+
+        telemetryDialog.exec();
+
+        if (telemetryDialog.clickedButton() == disableButton) {
+            st.setValue("telemetryOptOut", true);
+        } else if (telemetryDialog.clickedButton() == allowButton) {
+            st.setValue("telemetryOptOut", false);
+        }
+    }
 
     SendAnalyticsPing("app_opened", "false");
 }

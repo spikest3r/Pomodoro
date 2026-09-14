@@ -10,13 +10,19 @@
 #include <QJsonDocument>
 #include <QDebug>
 #include <QString>
+#include <string>
+#include <QSettings>
 
 void SendAnalyticsPing(QString data, QString notify)
 {
+    QSettings settings("spikest3r","PomodoroTimerApp");
+    bool optOut = settings.value("telemetryOptOut", false).toBool();
+    if(optOut) return;
+
     QUrl url("https://analytics.olehsheremeta.com/");
 
     QJsonObject jsonObject;
-    jsonObject["name"] = "pomodoro_v1.3_" + data;
+    jsonObject["name"] = "pomodoro_v1.3.1_" + data;
     jsonObject["notify"] = (notify == "true");
     
     QJsonDocument jsonDoc(jsonObject);
